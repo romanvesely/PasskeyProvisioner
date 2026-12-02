@@ -1,0 +1,35 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tests (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          Import-Module Pester -MinimumVersion 6.0
+          $r = Invoke-Pester -Path .\tests -Output Detailed -PassThru
+          if ($r.FailedCount -gt 0) { exit 1 }
+
+      - name: Build the EXE
+        shell: pwsh
+        run: |
+          Install-Module ps2exe -RequiredVersion 1.0.17 -Scope CurrentUser -Force
+          ./build/Build-Exe.ps1
+
+      - name: UI simulation against the EXE
+        shell: powershell
+        continue-on-error: true
+        run: .\tests\Invoke-UiSimulationTest.ps1 -ExePath .\dist\PasskeyProvisioner.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PasskeyProvisioner
+          path: dist/PasskeyProvisioner.exe
