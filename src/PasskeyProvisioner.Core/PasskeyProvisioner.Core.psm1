@@ -20,8 +20,8 @@ $script:GraphScope  = 'UserAuthenticationMethod.ReadWrite.All'
 function Get-PasskeyProvisionerDefaultConfig {
     [ordered]@{
         tenantId                  = ''
-        displayNamePrefix         = 'FIDO SECURITY KEY'
-        legacyDisplayNamePrefixes = @('T2F2-TypeC')
+        displayNamePrefix         = ''
+        legacyDisplayNamePrefixes = @('FIDO SECURITY KEY', 'T2F2-TypeC')
         graphApiVersion           = 'v1.0'
         modules                   = [ordered]@{
             'Microsoft.Graph.Authentication'        = '2.39.0'
@@ -307,24 +307,29 @@ function Disconnect-PasskeyProvisionerGraph {
 
 #region Pure helpers
 
+# Entra rejects longer names with "The credential display name may not exceed (30) characters".
+$script:MaxDisplayNameLength = 30
+
 function Get-PasskeyProvisionerDisplayName {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$SerialId,
         [string]$Prefix = (Get-PasskeyProvisionerConfig).displayNamePrefix
     )
-    '{0} {1}' -f $Prefix, $SerialId
+    # Without a prefix the name is the serial alone. Entra allows 30 characters for the name.
+    if ($Prefix) { '{0} {1}' -f $Prefix, $SerialId } else { $SerialId }
 }
 
 function Get-PasskeyProvisionerDisplayNameCandidate {
-    <# All display names under which a key with this serial may be registered: the current prefix first, then the legacy prefixes. #>
+    <# All display names under which a key with this serial may be registered: the current name first, then the legacy prefixes. #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$SerialId,
         [object]$Config = (Get-PasskeyProvisionerConfig)
     )
-    $prefixes = @($Config.displayNamePrefix) + @($Config.legacyDisplayNamePrefixes) | Where-Object { $_ } | Select-Object -Unique
-    foreach ($prefix in $prefixes) { '{0} {1}' -f $prefix, $SerialId }
+    $names = @(Get-PasskeyProvisionerDisplayName -SerialId $SerialId -Prefix ([string]$Config.displayNamePrefix))
+    foreach ($prefix in @($Config.legacyDisplayNamePrefixes)) { if ($prefix) { $names += '{0} {1}' -f $prefix, $SerialId } }
+    $names | Select-Object -Unique
 }
 
 function ConvertTo-Base64Url {
@@ -617,7 +622,10 @@ function Register-PasskeyProvisionerPasskey {
         [object]$Config = (Get-PasskeyProvisionerConfig)
     )
 
-    $displayName = Get-PasskeyProvisionerDisplayName -SerialId $SerialId -Prefix $Config.displayNamePrefix
+    $displayName = Get-PasskeyProvisionerDisplayName -SerialId $SerialId -Prefix ([string]$Config.displayNamePrefix)
+    if ($displayName.Length -gt $script:MaxDisplayNameLength) {
+        throw "The key name '$displayName' has $($displayName.Length) characters; Entra allows $script:MaxDisplayNameLength. Use a shorter serial."
+    }
     Write-PasskeyProvisionerLog "Checking existing registrations for $Upn..." 'Info'
     $existing = @(Get-PasskeyProvisionerRegisteredKey -Upn $Upn -SerialId $SerialId -Config $Config)
 
@@ -658,17 +666,23 @@ function Register-PasskeyProvisionerPasskey {
 function Test-PasskeyProvisionerSerial {
     <#
     .SYNOPSIS
-        Validates a key serial. It must not be empty; when the configuration defines serialPattern it must match.
+        Validates a key serial. It must not be empty, the resulting key name must fit into the 30 characters Entra allows, and
+        when the configuration defines serialPattern it must match.
     .OUTPUTS
         Object with Valid (bool) and Message (empty when valid).
     #>
     [CmdletBinding()]
     param(
         [AllowEmptyString()][string]$SerialId,
-        [string]$Pattern = (Get-PasskeyProvisionerConfig).serialPattern
+        [string]$Pattern = (Get-PasskeyProvisionerConfig).serialPattern,
+        [string]$Prefix = (Get-PasskeyProvisionerConfig).displayNamePrefix
     )
     if ([string]::IsNullOrWhiteSpace($SerialId)) {
         return [pscustomobject]@{ Valid = $false; Message = 'Serial ID is required.' }
+    }
+    $maxSerial = $script:MaxDisplayNameLength - $(if ($Prefix) { $Prefix.Length + 1 } else { 0 })
+    if ($SerialId.Trim().Length -gt $maxSerial) {
+        return [pscustomobject]@{ Valid = $false; Message = "Serial ID is too long ($($SerialId.Trim().Length) characters, at most $maxSerial fit into the key name in Entra)." }
     }
     if ($Pattern -and ($SerialId.Trim() -notmatch $Pattern)) {
         return [pscustomobject]@{ Valid = $false; Message = "Serial ID does not match the expected format ($Pattern)." }

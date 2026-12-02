@@ -19,21 +19,30 @@ Describe 'Format-PasskeyProvisionerLogLine' {
 
 Describe 'Test-PasskeyProvisionerSerial' {
     It 'rejects empty and whitespace' {
-        (Test-PasskeyProvisionerSerial -SerialId '' -Pattern '').Valid | Should -BeFalse
-        (Test-PasskeyProvisionerSerial -SerialId '   ' -Pattern '').Valid | Should -BeFalse
-        (Test-PasskeyProvisionerSerial -SerialId '' -Pattern '').Message | Should -Be 'Serial ID is required.'
+        (Test-PasskeyProvisionerSerial -SerialId '' -Pattern '' -Prefix '').Valid | Should -BeFalse
+        (Test-PasskeyProvisionerSerial -SerialId '   ' -Pattern '' -Prefix '').Valid | Should -BeFalse
+        (Test-PasskeyProvisionerSerial -SerialId '' -Pattern '' -Prefix '').Message | Should -Be 'Serial ID is required.'
     }
     It 'accepts any non-empty serial, including spaces, when no pattern is configured' {
-        (Test-PasskeyProvisionerSerial -SerialId 'TEST KEY' -Pattern '').Valid | Should -BeTrue
+        (Test-PasskeyProvisionerSerial -SerialId 'TEST KEY' -Pattern '' -Prefix '').Valid | Should -BeTrue
     }
     It 'enforces the configured pattern' {
-        (Test-PasskeyProvisionerSerial -SerialId '0123456789' -Pattern '^\d{10}$').Valid | Should -BeTrue
-        $bad = Test-PasskeyProvisionerSerial -SerialId '12AB' -Pattern '^\d{10}$'
+        (Test-PasskeyProvisionerSerial -SerialId '0123456789' -Pattern '^\d{10}$' -Prefix '').Valid | Should -BeTrue
+        $bad = Test-PasskeyProvisionerSerial -SerialId '12AB' -Pattern '^\d{10}$' -Prefix ''
         $bad.Valid | Should -BeFalse
         $bad.Message | Should -Match 'expected format'
     }
+    It 'limits the key name to the 30 characters Entra allows' {
+        (Test-PasskeyProvisionerSerial -SerialId ('1' * 30) -Pattern '' -Prefix '').Valid | Should -BeTrue
+        $long = Test-PasskeyProvisionerSerial -SerialId ('1' * 31) -Pattern '' -Prefix ''
+        $long.Valid | Should -BeFalse
+        $long.Message | Should -Match 'too long \(31 characters, at most 30'
+        # the case from the field: 14 digits behind the old 17 character prefix = 32
+        (Test-PasskeyProvisionerSerial -SerialId '72102326851518' -Pattern '' -Prefix 'FIDO SECURITY KEY').Valid | Should -BeFalse
+        (Test-PasskeyProvisionerSerial -SerialId '72102326851518' -Pattern '' -Prefix '').Valid | Should -BeTrue
+    }
     It 'trims before matching' {
-        (Test-PasskeyProvisionerSerial -SerialId ' 0123456789 ' -Pattern '^\d{10}$').Valid | Should -BeTrue
+        (Test-PasskeyProvisionerSerial -SerialId ' 0123456789 ' -Pattern '^\d{10}$' -Prefix '').Valid | Should -BeTrue
     }
 }
 

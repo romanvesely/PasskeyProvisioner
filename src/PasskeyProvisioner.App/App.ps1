@@ -496,7 +496,7 @@ function Test-SingleInput {
     if (-not $r.Valid -and ($upn -or $ShowEmptyErrors)) { Set-FieldError 'txtUpn' 'lblUpnError' $r.Message } else { Set-FieldError 'txtUpn' 'lblUpnError' '' }
     if (-not $r.Valid) { $ok = $false }
 
-    $r = Test-PasskeyProvisionerSerial -SerialId $serial -Pattern $script:Config.serialPattern
+    $r = Test-PasskeyProvisionerSerial -SerialId $serial -Pattern $script:Config.serialPattern -Prefix $script:Config.displayNamePrefix
     if (-not $r.Valid -and ($serial -or $ShowEmptyErrors)) { Set-FieldError 'txtSerial' 'lblSerialError' $r.Message } else { Set-FieldError 'txtSerial' 'lblSerialError' '' }
     if (-not $r.Valid) { $ok = $false }
     return $ok
@@ -520,7 +520,7 @@ function Import-CsvSource {
 
     $checked = foreach ($r in $rows) {
         $u = Test-PasskeyProvisionerUpn -Upn $r.UPN
-        $s = Test-PasskeyProvisionerSerial -SerialId $r.SerialID -Pattern $script:Config.serialPattern
+        $s = Test-PasskeyProvisionerSerial -SerialId $r.SerialID -Pattern $script:Config.serialPattern -Prefix $script:Config.displayNamePrefix
         $msg = @($u.Message, $s.Message) | Where-Object { $_ }
         [pscustomobject]@{ Upn = $r.UPN; SerialId = $r.SerialID; Valid = ($u.Valid -and $s.Valid); Message = ($msg -join ' ') }
     }
@@ -676,7 +676,7 @@ function Invoke-Enrollment {
             Write-UiLog "[$($row.Index)/$($script:Rows.Count)] Processing $label..." 'Info'
 
             $u = Test-PasskeyProvisionerUpn -Upn $row.Upn
-            $s = Test-PasskeyProvisionerSerial -SerialId $row.SerialId -Pattern $script:Config.serialPattern
+            $s = Test-PasskeyProvisionerSerial -SerialId $row.SerialId -Pattern $script:Config.serialPattern -Prefix $script:Config.displayNamePrefix
             if (-not ($u.Valid -and $s.Valid)) {
                 Set-RowOutcome -Row $row -Status 'Failed' -Detail ("Invalid input: " + (@($u.Message, $s.Message) | Where-Object { $_ }) -join ' ')
                 continue
@@ -1286,7 +1286,7 @@ function Invoke-CleanupFind {
     Set-AppBrush $ui.lblCleanInfo 'Foreground' 'Love'
     $u = Test-PasskeyProvisionerUpn -Upn $upn
     if (-not $u.Valid) { $ui.lblCleanInfo.Text = $u.Message; Update-Controls; return }
-    $s = Test-PasskeyProvisionerSerial -SerialId $serial -Pattern $script:Config.serialPattern
+    $s = Test-PasskeyProvisionerSerial -SerialId $serial -Pattern $script:Config.serialPattern -Prefix $script:Config.displayNamePrefix
     if (-not $s.Valid) { $ui.lblCleanInfo.Text = $s.Message; Update-Controls; return }
     if (-not $script:Connected) { $ui.lblCleanInfo.Text = 'Connect to Microsoft Graph first (Register, step 1).'; Update-Controls; return }
 
@@ -1548,7 +1548,7 @@ function Initialize-DemoData {
     Update-KeyDisplay
 
     $demo = @(
-        @('anna.meier@contoso.com', '0123456781', 'Registered', "Registered as 'FIDO SECURITY KEY 0123456781'."),
+        @('anna.meier@contoso.com', '0123456781', 'Registered', "Registered as '0123456781'."),
         @('ben.schulz@contoso.com', '0123456782', 'AlreadyRegistered', "Registered as 'T2F2-TypeC 0123456782'."),
         @('carla.nowak@contoso.com', '0123456783', 'Failed', 'Graph denied access (HTTP 403). Check that the Authentication Administrator role is active (activate it in PIM first).'),
         @('david.koch@contoso.com', '0123456784', 'Skipped', 'Already done in an earlier run (Registered, 2026-10-26T13:59:58).'),
@@ -1578,7 +1578,7 @@ function Initialize-DemoData {
     $ui.txtResultPath.Text = 'Result file: C:\Users\admin\Documents\users.result.csv'
     $ui.lblLookupInfo.Text = '2 passkey(s) registered for anna.meier@contoso.com.'
     $ui.dgLookup.ItemsSource = @(
-        [pscustomobject]@{ DisplayName = 'FIDO SECURITY KEY 0123456781'; Created = '2026-10-26 13:59'; Model = 'T2F2-TypeC' },
+        [pscustomobject]@{ DisplayName = '0123456781'; Created = '2026-10-26 13:59'; Model = 'T2F2-TypeC' },
         [pscustomobject]@{ DisplayName = 'Microsoft Authenticator'; Created = '2026-03-02 09:12'; Model = '' }
     )
     $ui.dgLookup.Visibility = 'Visible'

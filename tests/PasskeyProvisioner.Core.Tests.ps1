@@ -24,8 +24,8 @@ BeforeAll {
     function Get-TestConfig {
         param([string]$ApiVersion = 'v1.0')
         [pscustomobject]@{
-            displayNamePrefix         = 'FIDO SECURITY KEY'
-            legacyDisplayNamePrefixes = @('T2F2-TypeC')
+            displayNamePrefix         = ''
+            legacyDisplayNamePrefixes = @('FIDO SECURITY KEY', 'T2F2-TypeC')
             graphApiVersion           = $ApiVersion
         }
     }
@@ -102,8 +102,8 @@ Describe 'Get-PasskeyProvisionerConfig' {
     It 'returns the built-in defaults when no file is given' {
         $cfg = Get-PasskeyProvisionerConfig -Refresh
         $cfg.tenantId | Should -BeNullOrEmpty
-        $cfg.displayNamePrefix | Should -BeExactly 'FIDO SECURITY KEY'
-        $cfg.legacyDisplayNamePrefixes | Should -Contain 'T2F2-TypeC'
+        $cfg.displayNamePrefix | Should -BeNullOrEmpty
+        $cfg.legacyDisplayNamePrefixes | Should -Be @('FIDO SECURITY KEY', 'T2F2-TypeC')
         $cfg.graphApiVersion | Should -BeExactly 'v1.0'
         @($cfg.activeModules.Keys) | Should -Not -Contain 'Microsoft.Graph.Beta.Identity.SignIns'
         $cfg.modules['DSInternals.Passkeys'] | Should -BeExactly '3.2.0'
@@ -116,7 +116,7 @@ Describe 'Get-PasskeyProvisionerConfig' {
         $cfg.tenantId | Should -BeExactly 'contoso.onmicrosoft.com'
         $cfg.modules['DSInternals.Passkeys'] | Should -BeExactly '9.9.9'
         $cfg.modules['Microsoft.Graph.Authentication'] | Should -BeExactly '2.39.0'
-        $cfg.displayNamePrefix | Should -BeExactly 'FIDO SECURITY KEY'
+        $cfg.displayNamePrefix | Should -BeNullOrEmpty
     }
     It 'expands environment variables in the log directory' {
         $file = Join-Path $script:Tmp 'b.json'
@@ -165,15 +165,18 @@ Describe 'Get-PasskeyProvisionerDisplayName' {
     It 'joins prefix and serial with a single space' {
         Get-PasskeyProvisionerDisplayName -SerialId '0123456789' -Prefix 'FIDO SECURITY KEY' | Should -BeExactly 'FIDO SECURITY KEY 0123456789'
     }
+    It 'is the serial alone when there is no prefix' {
+        Get-PasskeyProvisionerDisplayName -SerialId '72102326851518' -Prefix '' | Should -BeExactly '72102326851518'
+    }
     It 'keeps serials that contain spaces' {
         Get-PasskeyProvisionerDisplayName -SerialId 'TEST KEY' -Prefix 'FIDO SECURITY KEY' | Should -BeExactly 'FIDO SECURITY KEY TEST KEY'
     }
 }
 
 Describe 'Get-PasskeyProvisionerDisplayNameCandidate' {
-    It 'lists the current prefix first, then the legacy prefixes' {
+    It 'lists the current name first, then the legacy prefixes' {
         $c = @(Get-PasskeyProvisionerDisplayNameCandidate -SerialId '123' -Config (Get-TestConfig))
-        $c | Should -Be @('FIDO SECURITY KEY 123', 'T2F2-TypeC 123')
+        $c | Should -Be @('123', 'FIDO SECURITY KEY 123', 'T2F2-TypeC 123')
     }
     It 'does not list duplicates' {
         $cfg = [pscustomobject]@{ displayNamePrefix = 'A'; legacyDisplayNamePrefixes = @('A', 'B'); graphApiVersion = 'beta' }
@@ -188,8 +191,12 @@ Describe 'Get-PasskeyProvisionerRegisteredKey' {
         Mock -ModuleName PasskeyProvisioner.Core Get-PasskeyProvisionerUserKey { @([pscustomobject]@{ Id = 'k1'; DisplayName = 'T2F2-TypeC 123' }) }
         @(Get-PasskeyProvisionerRegisteredKey -Upn 'u@x.de' -SerialId '123' -Config (Get-TestConfig)).Count | Should -Be 1
     }
-    It 'finds a key registered under the current prefix' {
+    It 'finds a key registered under the old FIDO SECURITY KEY prefix' {
         Mock -ModuleName PasskeyProvisioner.Core Get-PasskeyProvisionerUserKey { @([pscustomobject]@{ Id = 'k1'; DisplayName = 'FIDO SECURITY KEY 123' }) }
+        @(Get-PasskeyProvisionerRegisteredKey -Upn 'u@x.de' -SerialId '123' -Config (Get-TestConfig)).Count | Should -Be 1
+    }
+    It 'finds a key registered under the serial alone' {
+        Mock -ModuleName PasskeyProvisioner.Core Get-PasskeyProvisionerUserKey { @([pscustomobject]@{ Id = 'k1'; DisplayName = '123' }) }
         @(Get-PasskeyProvisionerRegisteredKey -Upn 'u@x.de' -SerialId '123' -Config (Get-TestConfig)).Count | Should -Be 1
     }
     It 'does not match a different serial or an unrelated name' {
@@ -432,7 +439,7 @@ Describe 'Register-PasskeyProvisionerPasskey' {
     }
 
     It 'does not register again when the display name already exists' {
-        Mock -ModuleName PasskeyProvisioner.Core Get-PasskeyProvisionerUserKey { @([pscustomobject]@{ Id = 'k1'; DisplayName = 'FIDO SECURITY KEY TEST KEY' }) }
+        Mock -ModuleName PasskeyProvisioner.Core Get-PasskeyProvisionerUserKey { @([pscustomobject]@{ Id = 'k1'; DisplayName = 'TEST KEY' }) }
         Mock -ModuleName PasskeyProvisioner.Core New-PasskeyProvisionerPasskeyRegistration { throw 'must not be called' }
         $r = Register-PasskeyProvisionerPasskey -Upn 'u@x.de' -SerialId 'TEST KEY' -Config $script:cfg
         $r.Status | Should -BeExactly 'AlreadyRegistered'
@@ -449,18 +456,31 @@ Describe 'Register-PasskeyProvisionerPasskey' {
         Should -Invoke -ModuleName PasskeyProvisioner.Core New-PasskeyProvisionerPasskeyRegistration -Times 0 -Exactly
         Should -Invoke -ModuleName PasskeyProvisioner.Core Write-PasskeyProvisionerLog -ParameterFilter { $Message -like '*legacy name*' }
     }
-    It 'registers and verifies when the key is new, using the current prefix and the configured API version' {
+    It 'recognizes a key registered under the old FIDO SECURITY KEY prefix' {
+        Mock -ModuleName PasskeyProvisioner.Core Get-PasskeyProvisionerUserKey { @([pscustomobject]@{ Id = 'k5'; DisplayName = 'FIDO SECURITY KEY TEST KEY' }) }
+        Mock -ModuleName PasskeyProvisioner.Core New-PasskeyProvisionerPasskeyRegistration { throw 'must not be called' }
+        $r = Register-PasskeyProvisionerPasskey -Upn 'u@x.de' -SerialId 'TEST KEY' -Config $script:cfg
+        $r.Status | Should -BeExactly 'AlreadyRegistered'
+        $r.DisplayName | Should -BeExactly 'FIDO SECURITY KEY TEST KEY'
+    }
+    It 'refuses a name that is longer than Entra allows, before the key is touched' {
+        Mock -ModuleName PasskeyProvisioner.Core Get-PasskeyProvisionerUserKey { @() }
+        Mock -ModuleName PasskeyProvisioner.Core New-PasskeyProvisionerPasskeyRegistration { throw 'must not be called' }
+        { Register-PasskeyProvisionerPasskey -Upn 'u@x.de' -SerialId ('1' * 31) -Config $script:cfg } | Should -Throw '*Entra allows 30*'
+        Should -Invoke -ModuleName PasskeyProvisioner.Core Get-PasskeyProvisionerUserKey -Times 0 -Exactly
+    }
+    It 'registers and verifies when the key is new, using the serial as name and the configured API version' {
         $script:n = 0
         Mock -ModuleName PasskeyProvisioner.Core Get-PasskeyProvisionerUserKey {
             $script:n++
-            if ($script:n -eq 1) { @() } else { @([pscustomobject]@{ Id = 'k9'; DisplayName = 'FIDO SECURITY KEY TEST KEY' }) }
+            if ($script:n -eq 1) { @() } else { @([pscustomobject]@{ Id = 'k9'; DisplayName = 'TEST KEY' }) }
         }
         Mock -ModuleName PasskeyProvisioner.Core New-PasskeyProvisionerPasskeyRegistration { [pscustomobject]@{ id = 'k9'; displayName = $DisplayName } }
         $r = Register-PasskeyProvisionerPasskey -Upn 'u@x.de' -SerialId 'TEST KEY' -Config (Get-TestConfig 'v1.0')
         $r.Status | Should -BeExactly 'Registered'
         $r.GraphId | Should -BeExactly 'k9'
         Should -Invoke -ModuleName PasskeyProvisioner.Core New-PasskeyProvisionerPasskeyRegistration -Times 1 -Exactly -ParameterFilter {
-            $DisplayName -eq 'FIDO SECURITY KEY TEST KEY' -and $ApiVersion -eq 'v1.0'
+            $DisplayName -eq 'TEST KEY' -and $ApiVersion -eq 'v1.0'
         }
     }
     It 'does not touch the key or post anything with -WhatIf' {

@@ -225,7 +225,7 @@ try {
     Assert-Check 'find rejects an empty serial' ($ui.lblCleanInfo.Text -like '*Serial ID is required*' -and -not $ui.btnCleanDelete.IsEnabled) $ui.lblCleanInfo.Text
     $ui.txtCleanSerial.Text = '1001'
     Invoke-CleanupFind
-    Assert-Check 'find locates the registration' (@($script:CleanupKeys).Count -eq 1 -and $ui.lblCleanInfo.Text -like 'Found 1*FIDO SECURITY KEY 1001*') $ui.lblCleanInfo.Text
+    Assert-Check 'find locates the registration' (@($script:CleanupKeys).Count -eq 1 -and $ui.lblCleanInfo.Text -like "Found 1: '1001'*") $ui.lblCleanInfo.Text
     Assert-Check 'delete button is enabled once something was found' $ui.btnCleanDelete.IsEnabled
     Invoke-CleanupDelete
     Assert-Check 'registration deleted' ($ui.lblCleanInfo.Text -like '1 registration(s) deleted*') $ui.lblCleanInfo.Text

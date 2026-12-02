@@ -1,7 +1,7 @@
 {
   "tenantId": "your-tenant.onmicrosoft.com",
-  "displayNamePrefix": "FIDO SECURITY KEY",
-  "legacyDisplayNamePrefixes": ["T2F2-TypeC"],
+  "displayNamePrefix": "",
+  "legacyDisplayNamePrefixes": ["FIDO SECURITY KEY", "T2F2-TypeC"],
   "graphApiVersion": "v1.0",
   "modules": {
     "Microsoft.Graph.Authentication": "2.39.0",

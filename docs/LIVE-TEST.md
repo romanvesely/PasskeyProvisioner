@@ -6,7 +6,7 @@ check, verification). Tests need a real FIDO2 key and a dedicated test user. The
 ## Prerequisites
 
 - Test user UPN: `test.user@contoso.com`
-- Test key serial: `TEST KEY` (display name in Entra becomes `FIDO SECURITY KEY TEST KEY`)
+- Test key serial: `TEST KEY` (display name in Entra becomes `TEST KEY`: the serial alone, at most 30 characters)
 - Tenant: `contoso.onmicrosoft.com`
 - The key must not already be registered for the test user. Factory reset the key if needed (10 s window after insertion).
 - Run as a standard user in a fresh Windows PowerShell 5.1 process

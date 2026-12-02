@@ -3,6 +3,16 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 Live test results for changes that touch the enrollment path are recorded under the respective entry.
 
+## [1.1.0] - unreleased
+
+### Changed
+- A key is now registered under its serial alone (`displayNamePrefix` is empty by default). Entra allows 30 characters for the name;
+  with the old prefix `FIDO SECURITY KEY` a 14 digit serial failed with HTTP 400 "The credential display name may not exceed (30)
+  characters". Keys registered as `FIDO SECURITY KEY <serial>` or `T2F2-TypeC <serial>` are still recognized
+  (`legacyDisplayNamePrefixes`). A `settings.json` that still sets `displayNamePrefix` keeps the old behavior: remove the key there.
+- Serials that would make the name longer than 30 characters are rejected in the form, in the CSV check and before the key is touched.
+- Live test (new name format, HTTP 201): pending.
+
 ## [1.0.1] - 2026-11-03
 
 ### Fixed
